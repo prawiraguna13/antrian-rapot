@@ -4,10 +4,10 @@ Web antrian pengambilan rapot per kelas. HTML, CSS, dan JavaScript biasa, dengan
 
 | Halaman | Untuk |
 | --- | --- |
-| `index.html` | Orang tua mengisi nama dan kelas, lalu mendapat nomor yang statusnya berubah langsung di HP |
+| `index.html` | Orang tua mengisi nama, memilih ruang lalu kelas, dan mendapat nomor yang statusnya berubah langsung di HP |
 | `index.html?kios` | Satu tablet dipakai bergantian: tiket hilang dari layar setelah 20 detik |
 | `layar.html` | TV atau proyektor: nomor yang dipanggil, suara, dan status semua kelas |
-| `layar.html?kelas=A` | Layar untuk satu kelas saja |
+| `layar.html?ruang=Ruang 1` | Layar untuk satu ruang saja |
 | `guru.html` | Guru memanggil, melewati, menyelesaikan, mengatur kelas, dan mengunduh rekap |
 
 Selama `FIREBASE_CONFIG` di `config.js` bernilai `null`, web berjalan dalam mode demo. Data demo hanya ada di satu browser.
@@ -22,7 +22,7 @@ Pakai project Firebase baru. Aturan di repo ini menggantikan semua aturan Firest
 4. **Authentication > Users**: tambahkan akun guru, lalu salin **User UID**-nya.
 5. **Firestore > Data**: buat koleksi `teachers`. Document ID diisi User UID tadi, dengan satu field `nama` (string). Akun tanpa dokumen ini tidak bisa membuka data antrian.
 6. **Project settings > Your apps**: tambah aplikasi web, lalu salin `firebaseConfig` ke `config.js`.
-7. Masuk di `guru.html`, lalu isi daftar kelas lewat **Atur kelas**.
+7. Masuk di `guru.html`, lalu buka **Atur kelas > Isi dari denah**. Denahnya diambil dari `DENAH` di `config.js`.
 
 Nilai `firebaseConfig` memang boleh publik. Yang melindungi data adalah `firestore.rules`, jadi jangan lewati langkah 2.
 
@@ -33,4 +33,4 @@ Nilai `firebaseConfig` memang boleh publik. Yang melindungi data adalah `firesto
 
 ## Data yang bisa dilihat publik
 
-Daftar kelas, nomor terakhir, dan nama siswa yang terakhir dipanggil di tiap kelas. Daftar lengkap siswa dan pengambil rapot hanya bisa dibuka guru.
+Daftar kelas dan ruang, nomor terakhir, dan nama siswa yang terakhir dipanggil di tiap kelas. Daftar lengkap siswa dan pengambil rapot hanya bisa dibuka guru.

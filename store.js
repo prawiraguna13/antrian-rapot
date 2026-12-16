@@ -14,7 +14,29 @@ function h(tag, props = {}, ...isi) {
 const nomor = (kode, num) => `${kode}-${String(num).padStart(2, "0")}`;
 const jam = (ms) =>
   ms ? new Date(ms).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "";
-const urutKelas = (a, b) => a.nama.localeCompare(b.nama, "id", { numeric: true });
+const banding = (a, b) => a.localeCompare(b, "id", { numeric: true });
+const urutKelas = (a, b) => banding(a.ruang || "~", b.ruang || "~") || banding(a.nama, b.nama);
+
+// Mengelompokkan kelas per ruang: [["Ruang 1", [kelas, kelas]], ...]
+function perRuang(kelas) {
+  const peta = new Map();
+  for (const k of [...kelas].sort(urutKelas)) {
+    const r = k.ruang || "Ruang belum diisi";
+    peta.set(r, [...(peta.get(r) || []), k]);
+  }
+  return [...peta];
+}
+
+// Dokumen classes/daftar merangkum semua kelas dalam satu dokumen, jadi membuka halaman
+// cukup 1 kali baca, bukan 28. Kuota gratis Firestore 50.000 baca per hari.
+const dariDaftar = (d) =>
+  Object.entries(d || {}).filter(([, k]) => k).map(([kode, k]) => ({ kode, ...k })).sort(urutKelas);
+
+// A..Z lalu AA, AB, ...: huruf pertama yang belum dipakai.
+function kodeBaru(terpakai) {
+  const huruf = (n) => (n < 26 ? "" : huruf(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
+  for (let i = 0; ; i++) if (!terpakai.has(huruf(i))) return huruf(i);
+}
 
 let toastTimer;
 function toast(pesan, galat = false) {
@@ -50,15 +72,8 @@ function pesanGalat(e) {
 
 // ---------- backend demo ----------
 function backendDemo() {
-  const KUNCI = "antrian-rapot-demo";
-  const awal = () => {
-    const classes = {};
-    ["XI TJKT 1", "XI TJKT 2", "XI TJKT 3", "XII TJKT 1", "XII TJKT 2", "XII TJKT 3"].forEach((nama, i) => {
-      const kode = String.fromCharCode(65 + i);
-      classes[kode] = { kode, nama, wali: "", ruang: `Ruang ${i + 1}`, buka: true, panggil: null, sampai: 0 };
-    });
-    return { classes, counters: {}, tickets: {} };
-  };
+  const KUNCI = "antrian-rapot-demo-2";
+  const awal = () => ({ classes: {}, counters: {}, tickets: {} });
   const baca = () => JSON.parse(localStorage.getItem(KUNCI)) || awal();
   const pengamat = new Set();
   const kabari = () => pengamat.forEach((f) => f());
@@ -83,7 +98,7 @@ function backendDemo() {
 
   return {
     demo: true,
-    getCol: async (col) => daftar(col),
+    getDoc: async (col, id) => baca()[col][id] || null,
     watchCol: (col, cb, _galat, saring) => amati(() => cb(daftar(col, saring))),
     watchDoc: (col, id, cb) => amati(() => cb(baca()[col][id] || null)),
     async commit(ops) {
@@ -127,7 +142,10 @@ function backendFirebase() {
   const isi = (d) => ({ id: d.id, ...d.data() });
   return {
     demo: false,
-    getCol: async (col) => (await db.collection(col).get()).docs.map(isi),
+    async getDoc(col, id) {
+      const d = await db.collection(col).doc(id).get();
+      return d.exists ? d.data() : null;
+    },
     watchCol(col, cb, galat, saring) {
       const q = saring ? db.collection(col).where(saring[0], "==", saring[1]) : db.collection(col);
       return q.onSnapshot((s) => cb(s.docs.map(isi)), galat);
@@ -140,7 +158,9 @@ function backendFirebase() {
         const batch = db.batch();
         for (const { op, col, id, data } of ops.slice(i, i + 450)) {
           const ref = db.collection(col).doc(id);
-          op === "delete" ? batch.delete(ref) : batch[op](ref, data);
+          if (op === "delete") batch.delete(ref);
+          else if (op === "gabung") batch.set(ref, data, { merge: true });
+          else batch[op](ref, data);
         }
         await batch.commit();
       }
@@ -167,6 +187,11 @@ function backendFirebase() {
 function buatStore(b) {
   const ubahTiket = (t, data) => ({ op: "update", col: "tickets", id: t.id, data });
   const ubahKelas = (k, data) => ({ op: "update", col: "classes", id: k.kode, data });
+  const rangkum = ({ nama, wali, ruang, buka }) => ({ nama, wali, ruang, buka });
+  const opsDaftar = (isi) => ({ op: "gabung", col: "classes", id: "daftar", data: isi });
+  const opsTambah = (data) => ({
+    op: "set", col: "classes", id: data.kode, data: { ...data, buka: true, panggil: null, sampai: 0 },
+  });
   const opsPanggil = (k, t) => {
     const at = Date.now();
     return [
@@ -194,18 +219,37 @@ function buatStore(b) {
     kembalikan: (t) => b.commit([ubahTiket(t, { status: "menunggu", calledAt: null, doneAt: null })]),
     hapusTiket: (t) => b.commit([{ op: "delete", col: "tickets", id: t.id }]),
     tambahKelas: (data) =>
-      b.commit([{ op: "set", col: "classes", id: data.kode, data: { ...data, buka: true, panggil: null, sampai: 0 } }]),
-    ubahKelas: (k, data) => b.commit([ubahKelas(k, data)]),
+      b.commit([opsTambah(data), opsDaftar({ [data.kode]: rangkum({ ...data, buka: true }) })]),
+    ubahKelas: (k, data) =>
+      b.commit([ubahKelas(k, data), opsDaftar({ [k.kode]: rangkum({ ...k, ...data }) })]),
+    // Menambah kelas yang belum ada dan membetulkan ruang kelas yang sudah ada. Aman diulang.
+    isiDenah(kelas, denah) {
+      const terpakai = new Set(kelas.map((k) => k.kode));
+      const ops = [], daftar = {};
+      for (const [ruang, namaKelas] of Object.entries(denah))
+        for (const nama of namaKelas) {
+          const ada = kelas.find((k) => k.nama.toLowerCase() === nama.toLowerCase());
+          if (ada && ada.ruang === ruang) continue;
+          const kode = ada ? ada.kode : kodeBaru(terpakai);
+          terpakai.add(kode);
+          ops.push(ada ? ubahKelas(ada, { ruang }) : opsTambah({ kode, nama, wali: "", ruang }));
+          daftar[kode] = rangkum(ada ? { ...ada, ruang } : { nama, wali: "", ruang, buka: true });
+        }
+      return b.commit([...ops, opsDaftar(daftar)]);
+    },
     reset: (k, tiket, hapusKelas = false) =>
       b.commit([
         ...tiket.map((t) => ({ op: "delete", col: "tickets", id: t.id })),
         { op: "delete", col: "counters", id: k.kode },
-        hapusKelas ? { op: "delete", col: "classes", id: k.kode } : ubahKelas(k, { panggil: null, sampai: 0 }),
+        ...(hapusKelas
+          ? [{ op: "delete", col: "classes", id: k.kode }, opsDaftar({ [k.kode]: null })]
+          : [ubahKelas(k, { panggil: null, sampai: 0 })]),
       ]),
   };
 }
 
 const store = buatStore(FIREBASE_CONFIG ? backendFirebase() : backendDemo());
+if (store.demo) store.getDoc("classes", "daftar").then((d) => d || store.isiDenah([], DENAH));
 
 document.querySelectorAll("[data-sekolah]").forEach((el) => {
   el.textContent = SEKOLAH;

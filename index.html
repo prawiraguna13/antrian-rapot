@@ -35,9 +35,16 @@
       <input id="pengambil" required maxlength="80" autocomplete="name">
       <label for="siswa">Nama lengkap siswa</label>
       <input id="siswa" required maxlength="80" autocomplete="off">
-      <label for="kelas">Kelas siswa</label>
-      <select id="kelas" required><option value="">Memuat kelas…</option></select>
-      <p id="infoKelas" class="redup"></p>
+      <fieldset>
+        <legend>Pilih ruang</legend>
+        <p class="redup">Cari kelas anak Anda di bawah nomor ruang.</p>
+        <p id="infoRuang">Memuat ruang…</p>
+        <div id="ruang" class="pilihan"></div>
+      </fieldset>
+      <fieldset id="bagianKelas" hidden>
+        <legend id="judulKelas"></legend>
+        <div id="kelas" class="pilihan"></div>
+      </fieldset>
       <button class="utama" id="kirim">Ambil nomor</button>
     </form>
   </main>
@@ -56,21 +63,31 @@
 
     async function muatKelas() {
       try {
-        kelas = (await store.getCol("classes")).filter((k) => k.buka).sort(urutKelas);
+        kelas = dariDaftar(await store.getDoc("classes", "daftar"));
       } catch (e) {
-        $("kelas").replaceChildren(h("option", { value: "", textContent: "Gagal memuat kelas" }));
+        $("infoRuang").textContent = "Daftar ruang gagal dimuat. Muat ulang halaman ini.";
         return toast(pesanGalat(e), true);
       }
-      $("kelas").replaceChildren(
-        h("option", { value: "", textContent: kelas.length ? "Pilih kelas" : "Belum ada antrian yang dibuka" }),
-        ...kelas.map((k) => h("option", { value: k.kode, textContent: k.nama }))
-      );
+      $("infoRuang").textContent = "Belum ada antrian yang dibuka.";
+      $("infoRuang").hidden = kelas.length > 0;
+      $("ruang").replaceChildren(...perRuang(kelas).map(([ruang, isi]) =>
+        kartu("ruang", ruang, ruang, isi.map((k) => k.nama), () => pilihRuang(ruang, isi))));
     }
 
-    $("kelas").onchange = () => {
-      const k = kelas.find((x) => x.kode === $("kelas").value);
-      $("infoKelas").textContent = k ? [k.ruang, k.wali && `Wali kelas: ${k.wali}`].filter(Boolean).join(" · ") : "";
-    };
+    // Kartu pilihan: radio asli, jadi tetap bisa dipakai lewat keyboard dan pembaca layar.
+    function kartu(name, value, judul, rincian, onchange, disabled = false) {
+      return h("label", { className: "kartu" },
+        h("input", { type: "radio", name, value, required: true, disabled, onchange }),
+        h("span", {}, h("b", { textContent: judul }), ...rincian.map((r) => h("small", { textContent: r }))));
+    }
+
+    function pilihRuang(ruang, isi) {
+      $("judulKelas").textContent = `Pilih kelas di ${ruang}`;
+      $("kelas").replaceChildren(...isi.map((k) =>
+        kartu("kelas", k.kode, k.nama, [!k.buka ? "Antrian ditutup" : k.wali && `Wali: ${k.wali}`].filter(Boolean), null, !k.buka)));
+      $("bagianKelas").hidden = false;
+      $("bagianKelas").scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
 
     function buang(t) {
       berhenti[t.id]?.();
@@ -127,8 +144,8 @@
       e.preventDefault();
       aksi($("kirim"), async () => {
         const rapikan = (id) => $(id).value.trim().replace(/\s+/g, " ");
-        const siswa = rapikan("siswa"), pengambil = rapikan("pengambil"), k = kelas.find((x) => x.kode === $("kelas").value);
-        if (!siswa || !pengambil || !k) throw new Error("Lengkapi nama dan kelas dulu.");
+        const siswa = rapikan("siswa"), pengambil = rapikan("pengambil"), k = kelas.find((x) => x.kode === $("form").elements.kelas?.value);
+        if (!siswa || !pengambil || !k) throw new Error("Lengkapi nama, ruang, dan kelas dulu.");
         const ganda = tiket.find((t) => t.kode === k.kode && t.siswa.toLowerCase() === siswa.toLowerCase()
           && !["selesai", "hilang"].includes($("t-" + t.id)?.dataset.status));
         if (ganda) throw new Error(`${siswa} sudah punya nomor ${nomor(ganda.kode, ganda.num)}.`);
@@ -139,7 +156,8 @@
         pasangTiket(t);
         aturForm();
         $("form").reset();
-        $("infoKelas").textContent = "";
+        $("bagianKelas").hidden = true;
+        $("kelas").replaceChildren();
         $("t-" + id).scrollIntoView({ block: "center" });
         toast(`Nomor ${nomor(k.kode, num)} berhasil diambil.`);
         if (KIOS) setTimeout(() => buang(t), 20000);

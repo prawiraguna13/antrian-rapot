@@ -66,6 +66,7 @@
 
   <dialog id="atur">
     <div class="baris"><h2>Atur kelas</h2><button id="tutupAtur">Tutup</button></div>
+    <button id="isiDenah" hidden></button>
     <ul id="daftarKelas" class="daftarTiket"></ul>
     <form id="formKelas">
       <h3 id="judulKelas">Tambah kelas</h3>
@@ -89,8 +90,9 @@
   <script src="store.js"></script>
   <script>
     let kelas = [], tiket = [], kode = localStorage.getItem("kelas-guru") || "", ubah = null;
-    let stopKelas, stopTiket;
-    const kini = () => kelas.find((k) => k.kode === kode);
+    let stopKelas, stopTiket, stopKini, dokumen = null;
+    // Daftar kelas datang dari satu dokumen ringkasan; panggilan hanya untuk kelas yang dipilih.
+    const kini = () => { const k = kelas.find((x) => x.kode === kode); return k && { ...k, ...dokumen }; };
     const galat = (e) => toast(pesanGalat(e), true);
     const tombol = (teks, fn, cls = "") => {
       const b = h("button", { type: "button", textContent: teks, className: cls });
@@ -122,13 +124,14 @@
       $("panel").hidden = !user;
       stopKelas?.();
       stopTiket?.();
-      stopKelas = stopTiket = null;
+      stopKini?.();
+      stopKelas = stopTiket = stopKini = dokumen = null;
       kelas = [];
       tiket = [];
       if (user) {
         $("password") && ($("password").value = "");
-        stopKelas = store.watchCol("classes", (d) => {
-          kelas = d.sort(urutKelas);
+        stopKelas = store.watchDoc("classes", "daftar", (d) => {
+          kelas = dariDaftar(d);
           if (!kini()) gantiKelas(kelas[0]?.kode || "");
           else if (!stopTiket) gantiKelas(kode);
           gambar();
@@ -140,8 +143,10 @@
       kode = k;
       localStorage.setItem("kelas-guru", k);
       stopTiket?.();
-      stopTiket = null;
+      stopKini?.();
+      stopTiket = stopKini = dokumen = null;
       tiket = [];
+      if (k) stopKini = store.watchDoc("classes", k, (d) => { dokumen = d; gambar(); }, galat);
       if (k) stopTiket = store.watchCol("tickets", (d) => { tiket = d.sort((a, b) => a.num - b.num); gambar(); }, galat, ["kode", k]);
     }
     $("pilihKelas").onchange = (e) => { gantiKelas(e.target.value); gambar(); };
@@ -156,7 +161,7 @@
       const jumlahNama = {};
       tiket.forEach((t) => { const n = t.siswa.toLowerCase(); jumlahNama[n] = (jumlahNama[n] || 0) + 1; });
 
-      $("pilihKelas").replaceChildren(...kelas.map((x) => h("option", { value: x.kode, textContent: x.nama })));
+      $("pilihKelas").replaceChildren(...kelas.map((x) => h("option", { value: x.kode, textContent: [x.nama, x.ruang].filter(Boolean).join(", ") })));
       $("pilihKelas").value = kode;
       $("buka").textContent = k?.buka ? "Tutup pendaftaran" : "Buka pendaftaran";
       for (const id of ["buka", "unduh", "reset"]) $(id).hidden = !k;
@@ -193,6 +198,11 @@
       $("selesai").replaceChildren(...selesai.map((t) => h("tr", {},
         ...[nomor(t.kode, t.num), t.siswa, t.pengambil, jam(t.createdAt), jam(t.doneAt)].map((x) => h("td", { textContent: x })))));
 
+      const kurang = Object.entries(DENAH).flatMap(([ruang, isi]) =>
+        isi.filter((nama) => !kelas.some((x) => x.nama.toLowerCase() === nama.toLowerCase() && x.ruang === ruang)));
+      $("isiDenah").hidden = !kurang.length;
+      $("isiDenah").textContent = `Isi dari denah (${kurang.length} kelas)`;
+
       $("daftarKelas").replaceChildren(...kelas.map((x) => h("li", {},
         h("b", { className: "angka", textContent: x.kode }),
         h("div", {}, h("span", { textContent: x.nama }), h("small", { textContent: [x.ruang, x.wali].filter(Boolean).join(", ") || "Ruang dan wali belum diisi" })),
@@ -227,18 +237,17 @@
       if (k) $("kNama").focus();
     }
     $("batalUbah").onclick = () => isiForm(null);
-    // A..Z lalu AA, AB, ... dan seterusnya: huruf pertama yang belum dipakai.
-    function kodeBaru() {
-      const huruf = (n) => (n < 26 ? "" : huruf(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
-      for (let i = 0; ; i++) if (!kelas.some((k) => k.kode === huruf(i))) return huruf(i);
-    }
+    $("isiDenah").onclick = () => aksi($("isiDenah"), async () => {
+      await store.isiDenah(kelas, DENAH);
+      toast("Kelas dan ruang sudah diisi sesuai denah.");
+    });
     $("formKelas").onsubmit = (e) => {
       e.preventDefault();
       aksi($("simpanKelas"), async () => {
         const data = { nama: $("kNama").value.trim(), wali: $("kWali").value.trim(), ruang: $("kRuang").value.trim() };
         if (!data.nama) throw new Error("Nama kelas belum diisi.");
         if (kelas.some((k) => k.kode !== ubah?.kode && k.nama.toLowerCase() === data.nama.toLowerCase())) throw new Error(`Kelas ${data.nama} sudah ada.`);
-        ubah ? await store.ubahKelas(ubah, data) : await store.tambahKelas({ kode: kodeBaru(), ...data });
+        ubah ? await store.ubahKelas(ubah, data) : await store.tambahKelas({ kode: kodeBaru(new Set(kelas.map((k) => k.kode))), ...data });
         toast(`Kelas ${data.nama} disimpan.`);
         isiForm(null);
       });

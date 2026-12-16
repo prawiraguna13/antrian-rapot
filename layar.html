@@ -37,12 +37,12 @@
       <footer>
         <button id="suara">Nyalakan suara</button>
         <button id="penuh">Layar penuh</button>
-        <select id="saring" aria-label="Kelas yang ditampilkan"></select>
+        <select id="saring" aria-label="Ruang yang ditampilkan"></select>
       </footer>
     </section>
     <section class="papan">
       <table>
-        <thead><tr><th>Kelas</th><th>Ruang</th><th>Dilayani</th><th>Diambil s/d</th></tr></thead>
+        <thead><tr><th>Ruang</th><th colspan="2">Kelas dan nomor yang sedang dilayani</th></tr></thead>
         <tbody id="baris"></tbody>
       </table>
       <p id="kosong" hidden>Belum ada kelas. Guru menambahkannya di halaman guru.</p>
@@ -52,25 +52,20 @@
   <script src="config.js"></script>
   <script src="store.js"></script>
   <script>
-    let kelas = [], counter = {}, suaraNyala = false, tampilSekarang = null, sibuk = false;
-    let pilih = new URLSearchParams(location.search).get("kelas") || "";
-    const terakhir = {};
+    let kelas = [], suaraNyala = false, tampilSekarang = null, sibuk = false;
+    let pilih = new URLSearchParams(location.search).get("ruang") || "";
+    let terakhir = {};
     const antre = [];
     const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 
     function gambar() {
-      const lihat = kelas.filter((k) => !pilih || k.kode === pilih);
       $("kosong").hidden = kelas.length > 0;
-      $("baris").replaceChildren(...lihat.map((k) =>
-        h("tr", { className: k.kode === tampilSekarang?.kode ? "nyala" : "" },
-          h("td", { textContent: k.nama }),
-          h("td", { textContent: k.ruang || "–" }),
-          h("td", { className: "angka", textContent: k.panggil?.aktif ? nomor(k.kode, k.panggil.num) : "–" }),
-          h("td", { className: "angka redup", textContent: counter[k.kode] ? nomor(k.kode, counter[k.kode]) : "–" }))));
-      $("saring").replaceChildren(
-        h("option", { value: "", textContent: "Semua kelas" }),
-        ...kelas.map((k) => h("option", { value: k.kode, textContent: k.nama })));
-      $("saring").value = pilih;
+      $("baris").replaceChildren(...perRuang(kelas).map(([ruang, isi]) =>
+        h("tr", {},
+          h("th", { scope: "row", textContent: ruang.replace(/^Ruang (?=\d)/, "") }),
+          ...isi.map((k) => h("td", { className: k.kode === tampilSekarang?.kode ? "nyala" : "" },
+            h("span", { textContent: k.nama }),
+            h("b", { className: "angka", textContent: k.panggil?.aktif ? nomor(k.kode, k.panggil.num) : "–" }))))));
     }
 
     function panggung(p) {
@@ -85,7 +80,7 @@
 
     // Mesin suara membaca "XII" huruf per huruf, jadi angka Romawi kelas diucapkan sebagai kata.
     const ROMAWI = { VII: "tujuh", VIII: "delapan", IX: "sembilan", X: "sepuluh", XI: "sebelas", XII: "dua belas" };
-    const ucapKelas = (n) => n.replace(/\b(VIII|VII|IX|XII|XI|X)\b/g, (m) => ROMAWI[m]);
+    const ucapKelas = (n) => n.replace(/\b(VIII|VII|IX|XII|XI|X)\b/g, (m) => ROMAWI[m]).replace(/-/g, " ");
 
     let audio;
     function denting() {
@@ -134,35 +129,44 @@
     // Kembalikan panggung ke panggilan aktif terbaru.
     function segarkan() {
       if (sibuk) return;
-      const k = kelas.filter((x) => x.panggil?.aktif && (!pilih || x.kode === pilih)).sort((a, b) => b.panggil.at - a.panggil.at)[0];
+      const k = kelas.filter((x) => x.panggil?.aktif).sort((a, b) => b.panggil.at - a.panggil.at)[0];
       panggung(k ? dataPanggil(k) : null);
     }
     const dataPanggil = (k) => ({ ...k.panggil, kode: k.kode, namaKelas: k.nama, ruang: k.ruang });
 
-    let pertama = true;
     const galat = (e) => toast(pesanGalat(e), true);
-    store.watchCol("classes", (data) => {
-      kelas = data.sort(urutKelas);
-      for (const k of kelas) {
-        const at = k.panggil?.at || 0;
-        // Panggilan lama tidak diucapkan ulang saat layar baru dibuka.
-        if (!pertama && k.panggil?.aktif && at !== terakhir[k.kode] && (!pilih || k.kode === pilih)) antre.push(dataPanggil(k));
-        terakhir[k.kode] = at;
-      }
-      pertama = false;
-      gambar();
-      antre.length ? jalankan() : segarkan();
-    }, galat);
-    store.watchCol("counters", (data) => {
-      counter = Object.fromEntries(data.map((c) => [c.id, c.last]));
-      gambar();
+    let berhenti;
+    // Layar satu ruang hanya mendengarkan kelas di ruang itu, supaya hemat kuota baca.
+    function dengarkan() {
+      berhenti?.();
+      terakhir = {};
+      antre.length = 0;
+      let pertama = true;
+      berhenti = store.watchCol("classes", (data) => {
+        kelas = data.filter((k) => k.id !== "daftar").sort(urutKelas);
+        for (const k of kelas) {
+          const at = k.panggil?.at || 0;
+          // Panggilan lama tidak diucapkan ulang saat layar baru dibuka.
+          if (!pertama && k.panggil?.aktif && at !== terakhir[k.kode]) antre.push(dataPanggil(k));
+          terakhir[k.kode] = at;
+        }
+        pertama = false;
+        gambar();
+        antre.length ? jalankan() : segarkan();
+      }, galat, pilih ? ["ruang", pilih] : undefined);
+    }
+    dengarkan();
+    store.watchDoc("classes", "daftar", (d) => {
+      $("saring").replaceChildren(
+        h("option", { value: "", textContent: "Semua ruang" }),
+        ...perRuang(dariDaftar(d)).map(([r]) => h("option", { value: r, textContent: r })));
+      $("saring").value = pilih;
     }, galat);
 
     $("saring").onchange = (e) => {
       pilih = e.target.value;
-      history.replaceState(null, "", pilih ? "?kelas=" + encodeURIComponent(pilih) : location.pathname);
-      segarkan();
-      gambar();
+      history.replaceState(null, "", pilih ? "?ruang=" + encodeURIComponent(pilih) : location.pathname);
+      dengarkan();
     };
     $("suara").onclick = () => {
       suaraNyala = !suaraNyala;
