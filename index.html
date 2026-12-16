@@ -27,6 +27,25 @@
       <button type="button" class="tema" data-tema aria-label="Ganti mode terang atau gelap"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="matahari"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><path class="bulan" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
     </header>
 
+    <nav class="menu" aria-label="Menu">
+      <a href="#ambil">Ambil nomor</a>
+      <a href="#lihat">Lihat antrian</a>
+    </nav>
+
+    <section id="lihat" class="kotak" hidden>
+      <div id="lihatPilih">
+        <h2>Lihat antrian</h2>
+        <p class="redup">Pilih ruang untuk melihat nomor yang sedang dilayani.</p>
+        <p data-info>Memuat ruang…</p>
+        <div id="lihatRuang" class="pilihan"></div>
+      </div>
+      <div id="lihatHasil" hidden>
+        <div class="judul"><h2 id="lihatJudul" tabindex="-1"></h2><button type="button" id="gantiRuang">Ganti ruang</button></div>
+        <div id="lihatKelas" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <div id="ambil">
     <section id="tiketSaya" aria-live="polite"></section>
 
     <form id="form" class="kotak">
@@ -38,7 +57,7 @@
       <fieldset>
         <legend>Pilih ruang</legend>
         <p class="redup">Cari kelas anak Anda di bawah nomor ruang.</p>
-        <p id="infoRuang">Memuat ruang…</p>
+        <p data-info>Memuat ruang…</p>
         <div id="ruang" class="pilihan"></div>
       </fieldset>
       <fieldset id="bagianKelas" hidden>
@@ -47,6 +66,7 @@
       </fieldset>
       <button class="utama" id="kirim">Ambil nomor</button>
     </form>
+    </div>
   </main>
 
   <script src="config.js"></script>
@@ -65,14 +85,72 @@
       try {
         kelas = dariDaftar(await store.getDoc("classes", "daftar"));
       } catch (e) {
-        $("infoRuang").textContent = "Daftar ruang gagal dimuat. Muat ulang halaman ini.";
+        info("Daftar ruang gagal dimuat. Muat ulang halaman ini.");
         return toast(pesanGalat(e), true);
       }
-      $("infoRuang").textContent = "Belum ada antrian yang dibuka.";
-      $("infoRuang").hidden = kelas.length > 0;
+      info(kelas.length ? "" : "Belum ada antrian yang dibuka.");
+      $("lihatRuang").replaceChildren(...perRuang(kelas).map(([ruang, isi]) => {
+        const b = h("button", { type: "button", className: "kartuTombol" },
+          h("b", { textContent: ruang }), ...isi.map((k) => h("small", { textContent: k.nama })));
+        b.onclick = () => lihatRuang(ruang);
+        return b;
+      }));
       $("ruang").replaceChildren(...perRuang(kelas).map(([ruang, isi]) =>
         kartu("ruang", ruang, ruang, isi.map((k) => k.nama), () => pilihRuang(ruang, isi))));
     }
+
+    function info(teks) {
+      document.querySelectorAll("[data-info]").forEach((el) => { el.textContent = teks; el.hidden = !teks; });
+    }
+
+    // ---------- menu lihat antrian ----------
+    let ruangDilihat = null, stopLihat = null;
+
+    function lihatRuang(ruang) {
+      ruangDilihat = ruang;
+      $("lihatPilih").hidden = !!ruang;
+      $("lihatHasil").hidden = !ruang;
+      if (ruang) {
+        $("lihatJudul").textContent = ruang;
+        $("lihatKelas").replaceChildren(h("p", { textContent: "Memuat antrian…" }));
+        $("lihatJudul").focus({ preventScroll: true });
+        scrollTo(0, 0);
+      }
+      pantau();
+    }
+
+    // Hanya mendengarkan saat menu ini benar-benar terlihat, supaya hemat kuota baca.
+    function pantau() {
+      stopLihat?.();
+      stopLihat = null;
+      if (!ruangDilihat || $("lihat").hidden || document.hidden) return;
+      stopLihat = store.watchCol("classes", (data) => {
+        $("lihatKelas").replaceChildren(...data.sort(urutKelas).map((k) => {
+          const milik = tiket.filter((t) => t.kode === k.kode && !["selesai", "hilang"].includes($("t-" + t.id)?.dataset.status));
+          return h("article", { className: "pantau" },
+            h("div", {},
+              h("h3", { textContent: k.nama }),
+              h("p", { className: "redup", textContent: k.panggil?.aktif ? "Sedang dilayani" : k.sampai ? "Terakhir dipanggil" : "Belum ada yang dipanggil" }),
+              !k.buka && h("p", { className: "redup", textContent: "Pendaftaran ditutup" }),
+              milik.length > 0 && h("p", { className: "milik", textContent: "Nomor Anda " + milik.map((t) => nomor(t.kode, t.num)).join(", ") })),
+            h("strong", { className: "angka" + (k.panggil?.aktif ? "" : " redup"),
+              textContent: k.panggil?.aktif ? nomor(k.kode, k.panggil.num) : k.sampai ? nomor(k.kode, k.sampai) : "–" }));
+        }));
+      }, (e) => $("lihatKelas").replaceChildren(h("p", { textContent: pesanGalat(e) })), ["ruang", ruangDilihat]);
+    }
+    document.addEventListener("visibilitychange", pantau);
+    $("gantiRuang").onclick = () => lihatRuang(null);
+
+    function bukaMenu() {
+      const lihat = location.hash === "#lihat";
+      $("lihat").hidden = !lihat;
+      $("ambil").hidden = lihat;
+      document.querySelectorAll(".menu a").forEach((a) =>
+        a.hash === (lihat ? "#lihat" : "#ambil") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+      pantau();
+      scrollTo(0, 0);
+    }
+    addEventListener("hashchange", bukaMenu);
 
     // Kartu pilihan: radio asli, jadi tetap bisa dipakai lewat keyboard dan pembaca layar.
     function kartu(name, value, judul, rincian, onchange, disabled = false) {
@@ -166,6 +244,7 @@
 
     tiket.forEach(pasangTiket);
     aturForm();
+    bukaMenu();
     muatKelas();
   </script>
 </body>

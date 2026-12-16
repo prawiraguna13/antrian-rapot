@@ -27,5 +27,5 @@ const DENAH = {
   "Ruang 11": ["XII-TJKT-2", "XII-TJKT-3"],
   "Ruang 12": ["XII-DKV-1", "XII-DKV-2"],
   "Ruang 13": ["XII-DKV-3", "XII-MPLB-1"],
-  "Ruang 14": ["XII-MPLB-2", "XII-PG"], // di denah tertulis XII-MPLB-1 lagi, dianggap salah ketik
+  "Ruang 14": ["XII-MPLB-2", "XII-PG"],
 };
