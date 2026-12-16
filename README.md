@@ -27,6 +27,10 @@ Pakai project Firebase baru. Aturan di repo ini menggantikan semua aturan Firest
 
 Nilai `firebaseConfig` memang boleh publik. Yang melindungi data adalah `firestore.rules`, jadi jangan lewati langkah 2.
 
+## Setelah mengubah kode
+
+Naikkan angka `?v=` pada `style.css`, `config.js`, dan `store.js` di ketiga file HTML. Tanpa itu HP bisa memakai file lama sampai 10 menit.
+
 ## Saat acara
 
 - Di `layar.html`, tekan **Nyalakan suara** sekali. Browser tidak mengizinkan suara sebelum ada klik.
