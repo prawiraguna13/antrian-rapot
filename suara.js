@@ -6,11 +6,15 @@ const ucapKelas = (n) => n.replace(/\b(VIII|VII|IX|XII|XI|X)\b/g, (m) => ROMAWI[
 
 // Sebagian browser di dalam aplikasi lain tidak punya mesin suara: cukup denting saja.
 const bisaBicara = "speechSynthesis" in window;
-let audio;
+let audio, ucapanKini;
+const suaraSiap = () => audio?.state === "running";
 
 // Harus dipanggil langsung dari ketukan. Tanpa itu browser HP, terutama iPhone, menolak bersuara.
 function siapkanSuara() {
-  audio ||= new AudioContext();
+  if (!audio) {
+    audio = new AudioContext();
+    audio.onstatechange = () => dispatchEvent(new Event("suara"));
+  }
   audio.resume();
   if (bisaBicara) {
     const u = new SpeechSynthesisUtterance(" ");
@@ -36,10 +40,17 @@ function denting() {
   });
 }
 
-function ucapkan(teks) {
-  if (!bisaBicara) return Promise.resolve();
-  return new Promise((selesai) => {
-    const u = new SpeechSynthesisUtterance(teks);
+async function ucapkan(teks) {
+  if (!bisaBicara) return;
+  // Sisa ucapan yang macet akan menahan semua ucapan berikutnya.
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  speechSynthesis.resume();
+  await new Promise((selesai) => {
+    // Disimpan di variabel global: Chrome bisa membuang ucapan yang tidak direferensikan sebelum selesai.
+    const u = (ucapanKini = new SpeechSynthesisUtterance(teks));
     u.lang = "id-ID";
     u.rate = 0.9;
     u.voice = speechSynthesis.getVoices().find((v) => /^id/i.test(v.lang)) || null;

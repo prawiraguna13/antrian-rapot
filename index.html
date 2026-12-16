@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
@@ -33,16 +33,19 @@
       <a href="#lihat"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7.5 9h4M7.5 12.5h9"/></svg><span>Lihat antrian</span></a>
     </nav>
 
+    <div id="bilahSuara" hidden>
+      <button type="button" id="tombolSuara">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="gelombang" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/><path class="silang" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+        <span></span>
+      </button>
+      <p id="infoSuara"></p>
+    </div>
+
     <section id="menuLihat" class="kotak" hidden>
       <h2>Lihat antrian</h2>
       <label for="lihatRuang">Pilih ruang</label>
       <select id="lihatRuang"><option value="">Memuat ruang…</option></select>
       <div id="lihatHasil" hidden>
-        <button type="button" id="suaraLihat">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="gelombang" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/><path class="silang" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
-          <span></span>
-        </button>
-        <p id="infoSuara" class="redup">Biarkan halaman ini terbuka supaya panggilan terdengar.</p>
         <div id="lihatKelas" aria-live="polite"></div>
       </div>
     </section>
@@ -65,9 +68,9 @@
     </div>
   </main>
 
-  <script src="config.js?v=4"></script>
-  <script src="store.js?v=4"></script>
-  <script src="suara.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="store.js?v=5"></script>
+  <script src="suara.js?v=5"></script>
   <script>
     // ?kios=1: satu tablet dipakai bergantian, tiket hilang sendiri setelah 20 detik.
     const KIOS = new URLSearchParams(location.search).has("kios");
@@ -106,50 +109,70 @@
     }
     $("ruang").onchange = isiKelas;
 
-    // ---------- menu lihat antrian ----------
-    let ruangDilihat = null, stopLihat = null, kunciLayar = null;
-    let suaraNyala = localStorage.getItem("suara-lihat") !== "mati";
+    // ---------- suara panggilan ----------
+    let suaraNyala = localStorage.getItem("suara-lihat") !== "mati", kunciLayar = null;
     let giliranSuara = Promise.resolve();
+    const sudahDiumumkan = {};
+    const tiketAktif = () => tiket.some((t) => !["selesai", "hilang"].includes($("t-" + t.id)?.dataset.status));
 
     function tampilSuara() {
-      $("suaraLihat").dataset.nyala = suaraNyala;
-      $("suaraLihat").querySelector("span").textContent = suaraNyala ? "Suara nyala" : "Suara mati";
-      $("infoSuara").hidden = !suaraNyala;
+      const status = !suaraNyala ? "mati" : suaraSiap() ? "nyala" : "ketuk";
+      $("bilahSuara").hidden = !(tiketAktif() || (ruangDilihat && !$("menuLihat").hidden));
+      $("bilahSuara").dataset.status = status;
+      $("tombolSuara").querySelector("span").textContent = { mati: "Suara mati", nyala: "Suara nyala", ketuk: "Nyalakan suara" }[status];
+      $("infoSuara").textContent = {
+        mati: "Ketuk untuk mendengar panggilan.",
+        nyala: "Jangan kunci HP supaya panggilan terdengar.",
+        ketuk: "Ketuk sekali supaya panggilan terdengar.",
+      }[status];
+      jagaLayar();
     }
-    tampilSuara();
+    addEventListener("suara", tampilSuara);
 
-    $("suaraLihat").onclick = () => {
-      suaraNyala = !suaraNyala;
+    $("tombolSuara").onclick = (e) => {
+      e.stopPropagation();
+      suaraNyala = !(suaraNyala && suaraSiap());
       localStorage.setItem("suara-lihat", suaraNyala ? "nyala" : "mati");
       if (suaraNyala) {
         siapkanSuara();
         denting();
+        giliranSuara = giliranSuara.then(() => ucapkan("Suara antrian menyala."));
       } else diamkan();
-      tampilSuara();
-      jagaLayar();
+      pantau();
     };
+    // Browser baru mengizinkan suara setelah ada ketukan, dan iPhone menjedanya lagi setelah HP dikunci.
+    document.addEventListener("click", () => {
+      if (suaraNyala && !suaraSiap()) siapkanSuara();
+    });
 
     // HP yang layarnya mati menghentikan halaman, jadi layar dijaga tetap nyala selama suara aktif.
     async function jagaLayar() {
-      const perlu = suaraNyala && !!stopLihat;
+      const perlu = suaraNyala && !document.hidden && !$("bilahSuara").hidden;
       try {
-        if (perlu && (!kunciLayar || kunciLayar.released)) kunciLayar = await navigator.wakeLock?.request("screen");
-        else if (!perlu) { await kunciLayar?.release(); kunciLayar = null; }
-      } catch { /* mode hemat baterai bisa menolak; suara tetap jalan selama layar menyala */ }
+        if (perlu && !kunciLayar) {
+          kunciLayar = navigator.wakeLock?.request("screen");
+          (await kunciLayar)?.addEventListener("release", () => { kunciLayar = null; });
+        } else if (!perlu && kunciLayar) (await kunciLayar)?.release();
+      } catch { kunciLayar = null; /* mode hemat baterai bisa menolak */ }
     }
 
-    // Dua kelas di satu ruang bisa dipanggil bersamaan: ucapkan bergantian.
-    function umumkan(k) {
-      const ruang = ruangDilihat, p = k.panggil;
+    // Diucapkan bergantian, dan satu panggilan hanya sekali walau didengar dari dua menu.
+    function umumkan(k, berlaku = () => true) {
+      const p = k.panggil;
+      if (sudahDiumumkan[k.kode] === p.at) return;
+      sudahDiumumkan[k.kode] = p.at;
       const milik = tiket.some((t) => t.kode === k.kode && t.num === p.num);
+      const jadi = () => suaraNyala && (milik || berlaku());
       giliranSuara = giliranSuara.then(async () => {
-        if (!suaraNyala || !stopLihat || ruangDilihat !== ruang) return;
+        if (!jadi()) return;
         denting();
         await new Promise((r) => setTimeout(r, 900));
-        if (!suaraNyala || !stopLihat || ruangDilihat !== ruang) return;
-        await ucapkan(`Nomor antrian ${k.kode}, ${p.num}, kelas ${ucapKelas(k.nama)}. ${milik ? "Giliran Anda. " : ""}Silakan menuju ${k.ruang}.`);
+        if (jadi()) await ucapkan(`Nomor antrian ${k.kode}, ${p.num}, kelas ${ucapKelas(k.nama)}. ${milik ? "Giliran Anda. " : ""}Silakan menuju ${k.ruang}.`);
       }).catch(console.error);
     }
+
+    // ---------- menu lihat antrian ----------
+    let ruangDilihat = null, ruangDidengar = null, stopLihat = null;
 
     $("lihatRuang").onchange = () => {
       ruangDilihat = $("lihatRuang").value || null;
@@ -158,23 +181,20 @@
       pantau();
     };
 
-    // Suara baru boleh menyala setelah ada ketukan, dan iPhone bisa menjedanya lagi setelah layar mati.
-    document.addEventListener("click", () => {
-      if (suaraNyala && audio?.state !== "running") siapkanSuara();
-    });
-
-    // Hanya mendengarkan saat menu ini benar-benar terlihat, supaya hemat kuota baca.
+    // Hanya mendengarkan saat menu ini terbuka, supaya hemat kuota baca. Saat tab lain sedang
+    // dibuka, tetap mendengarkan selama suara nyala: justru saat itulah suara dibutuhkan.
     function pantau() {
-      if (stopLihat) {
-        stopLihat();
-        stopLihat = null;
-        diamkan();
-      }
-      if (!ruangDilihat || $("menuLihat").hidden || document.hidden) return void jagaLayar();
+      const ruang = !$("menuLihat").hidden && (!document.hidden || suaraNyala) ? ruangDilihat : null;
+      tampilSuara();
+      if (ruang === ruangDidengar) return;
+      stopLihat?.();
+      stopLihat = null;
+      ruangDidengar = ruang;
+      if (!ruang) return;
       let terakhir = {};
       stopLihat = store.watchCol("classes", (data) => {
         // Panggilan yang sudah lewat tidak diucapkan saat ruang baru dibuka.
-        data.filter((k) => k.kode in terakhir && k.panggil?.aktif && k.panggil.at !== terakhir[k.kode]).forEach(umumkan);
+        data.filter((k) => k.kode in terakhir && k.panggil?.aktif && k.panggil.at !== terakhir[k.kode]).forEach((k) => umumkan(k, () => ruangDidengar === ruang));
         terakhir = Object.fromEntries(data.map((k) => [k.kode, k.panggil?.at]));
         $("lihatKelas").replaceChildren(...data.sort(urutKelas).map((k) => {
           const milik = tiket.filter((t) => t.kode === k.kode && !["selesai", "hilang"].includes($("t-" + t.id)?.dataset.status));
@@ -188,8 +208,7 @@
             h("strong", { className: "angka" + (k.panggil?.aktif ? "" : " redup"),
               textContent: k.panggil?.aktif ? nomor(k.kode, k.panggil.num) : k.sampai ? nomor(k.kode, k.sampai) : "–" }));
         }));
-      }, (e) => $("lihatKelas").replaceChildren(h("p", { textContent: pesanGalat(e) })), ["ruang", ruangDilihat]);
-      jagaLayar();
+      }, (e) => $("lihatKelas").replaceChildren(h("p", { textContent: pesanGalat(e) })), ["ruang", ruang]);
     }
     document.addEventListener("visibilitychange", pantau);
 
@@ -215,6 +234,7 @@
 
     function aturForm() {
       $("judulForm").textContent = tiket.length ? "Ambil nomor untuk anak lain" : "Ambil nomor antrian";
+      tampilSuara();
     }
 
     // Satu kartu tiket yang mengikuti status tiket dan nomor yang sedang dilayani di kelasnya.
@@ -230,7 +250,7 @@
           status, tutup));
       $("tiketSaya").append(kartu);
 
-      let data, k, sebelumnya;
+      let data, k, sebelumnya, atLama;
       const tampil = () => {
         if (data === undefined || k === undefined) return;
         const s = data ? data.status : "hilang";
@@ -248,10 +268,17 @@
         }[s];
         if (s === "dipanggil" && sebelumnya && sebelumnya !== s) navigator.vibrate?.([300, 150, 300]);
         sebelumnya = s;
+        tampilSuara();
       };
       const galat = (e) => { status.textContent = pesanGalat(e); };
       const a = store.watchDoc("tickets", t.id, (d) => { data = d; tampil(); }, galat);
-      const b = store.watchDoc("classes", t.kode, (d) => { k = d; tampil(); }, galat);
+      const b = store.watchDoc("classes", t.kode, (d) => {
+        const p = d?.panggil;
+        if (atLama !== undefined && p?.aktif && p.num === t.num && p.at !== atLama) umumkan(d);
+        atLama = p?.at || null;
+        k = d;
+        tampil();
+      }, galat);
       berhenti[t.id] = () => { a(); b(); };
     }
 
