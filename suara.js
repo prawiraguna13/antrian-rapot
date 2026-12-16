@@ -4,6 +4,10 @@
 const ROMAWI = { VII: "tujuh", VIII: "delapan", IX: "sembilan", X: "sepuluh", XI: "sebelas", XII: "dua belas" };
 const ucapKelas = (n) => n.replace(/\b(VIII|VII|IX|XII|XI|X)\b/g, (m) => ROMAWI[m]).replace(/-/g, " ");
 
+// Satu kalimat untuk layar panggilan dan HP orang tua.
+const kalimatPanggilan = (kode, { num, siswa }, kelas, ruang, milik = false) =>
+  `Nomor antrian ${kode}, ${num}. Orang tua dari ${siswa}, kelas ${ucapKelas(kelas)}. ${milik ? "Giliran Anda. " : ""}Silakan menuju ${ruang || "ruang kelas"}.`;
+
 // Sebagian browser di dalam aplikasi lain tidak punya mesin suara: cukup denting saja.
 const bisaBicara = "speechSynthesis" in window;
 let audio, ucapanKini;
