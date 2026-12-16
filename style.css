@@ -71,11 +71,13 @@ label { display: block; margin: 16px 0 6px; font-weight: 600; }
 .daftar main { max-width: 480px; margin: 0 auto; padding: 32px 16px 48px; }
 .daftar .judul { margin-bottom: 20px; }
 .daftar #infoKelas { margin-top: 6px; }
-.tiket { display: grid; grid-template-columns: 136px 1fr; margin-bottom: 16px; overflow: hidden; }
-.tiket .nomor { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px 8px; background: var(--aksen); color: #fff; border-right: 3px dashed var(--tepi); }
-.tiket strong { font-size: 3.2rem; line-height: 1.1; }
-.tiket .isi { padding: 18px; min-width: 0; overflow-wrap: anywhere; }
-.tiket .status { margin-top: 10px; font-weight: 600; }
+.tiket { display: grid; grid-template-columns: 92px 1fr; margin-bottom: 10px; border-radius: 16px; overflow: hidden; line-height: 1.35; }
+.tiket .nomor { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 8px 4px; font-size: .8rem; background: var(--aksen); color: #fff; border-right: 3px dashed var(--tepi); }
+.tiket strong { font-size: 1.9rem; line-height: 1.1; white-space: nowrap; }
+.tiket .isi { padding: 10px 14px; font-size: .95rem; min-width: 0; overflow-wrap: anywhere; }
+.tiket h2 { font-size: 1.05rem; }
+.tiket .polos { min-height: 36px; }
+.tiket .status { margin-top: 4px; font-weight: 600; }
 .tiket[data-status="dipanggil"] { background: var(--kuning); color: var(--pada-kuning); }
 .tiket[data-status="dilewati"] .status { color: var(--merah); }
 .tiket[data-status="selesai"] .nomor { background: var(--hijau); }
@@ -202,9 +204,6 @@ dialog .baris:first-child { margin: 0; justify-content: space-between; }
   .panggung header { gap: 10px; font-size: .95rem; }
   .panggung h1 { font-size: 1.1rem; }
   .panggung .logo { width: 44px; height: 44px; }
-  .tiket { grid-template-columns: 116px 1fr; }
-  .tiket strong { font-size: 2.8rem; }
-  .tiket .isi { padding: 16px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (prefers-reduced-transparency: reduce) {
