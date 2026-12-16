@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
@@ -50,8 +50,9 @@
     </section>
   </main>
 
-  <script src="config.js?v=3"></script>
-  <script src="store.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="store.js?v=4"></script>
+  <script src="suara.js?v=4"></script>
   <script>
     let kelas = [], suaraNyala = false, tampilSekarang = null, sibuk = false;
     let pilih = new URLSearchParams(location.search).get("ruang") || "";
@@ -77,35 +78,6 @@
       $("nama").textContent = p ? p.siswa : "";
       $("tujuan").textContent = p ? [p.namaKelas, p.ruang].filter(Boolean).join(" · ") : "";
       gambar();
-    }
-
-    // Mesin suara membaca "XII" huruf per huruf, jadi angka Romawi kelas diucapkan sebagai kata.
-    const ROMAWI = { VII: "tujuh", VIII: "delapan", IX: "sembilan", X: "sepuluh", XI: "sebelas", XII: "dua belas" };
-    const ucapKelas = (n) => n.replace(/\b(VIII|VII|IX|XII|XI|X)\b/g, (m) => ROMAWI[m]).replace(/-/g, " ");
-
-    let audio;
-    function denting() {
-      [[660, 0], [880, 0.28]].forEach(([f, t]) => {
-        const o = audio.createOscillator(), g = audio.createGain(), w = audio.currentTime + t;
-        o.frequency.value = f;
-        g.gain.setValueAtTime(0.25, w);
-        g.gain.exponentialRampToValueAtTime(0.001, w + 0.6);
-        o.connect(g).connect(audio.destination);
-        o.start(w);
-        o.stop(w + 0.6);
-      });
-    }
-
-    function ucapkan(teks) {
-      return new Promise((selesai) => {
-        const u = new SpeechSynthesisUtterance(teks);
-        u.lang = "id-ID";
-        u.rate = 0.9;
-        u.voice = speechSynthesis.getVoices().find((v) => /^id/i.test(v.lang)) || null;
-        u.onend = u.onerror = selesai;
-        setTimeout(selesai, 20000); // sebagian browser tidak pernah mengirim onend
-        speechSynthesis.speak(u);
-      });
     }
 
     // Beberapa guru bisa memanggil bersamaan: tampilkan dan ucapkan satu per satu.
@@ -142,16 +114,14 @@
       berhenti?.();
       terakhir = {};
       antre.length = 0;
-      let pertama = true;
       berhenti = store.watchCol("classes", (data) => {
         kelas = data.filter((k) => k.id !== "daftar").sort(urutKelas);
         for (const k of kelas) {
           const at = k.panggil?.at || 0;
           // Panggilan lama tidak diucapkan ulang saat layar baru dibuka.
-          if (!pertama && k.panggil?.aktif && at !== terakhir[k.kode]) antre.push(dataPanggil(k));
+          if (k.kode in terakhir && k.panggil?.aktif && at !== terakhir[k.kode]) antre.push(dataPanggil(k));
           terakhir[k.kode] = at;
         }
-        pertama = false;
         gambar();
         antre.length ? jalankan() : segarkan();
       }, galat, pilih ? ["ruang", pilih] : undefined);
@@ -172,10 +142,9 @@
     $("suara").onclick = () => {
       suaraNyala = !suaraNyala;
       if (suaraNyala) {
-        audio ||= new AudioContext();
-        audio.resume();
+        siapkanSuara();
         denting();
-      } else speechSynthesis.cancel();
+      } else diamkan();
       $("suara").textContent = suaraNyala ? "Matikan suara" : "Nyalakan suara";
       document.body.classList.toggle("bersuara", suaraNyala);
     };

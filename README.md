@@ -29,7 +29,7 @@ Nilai `firebaseConfig` memang boleh publik. Yang melindungi data adalah `firesto
 
 ## Setelah mengubah kode
 
-Naikkan angka `?v=` pada `style.css`, `config.js`, dan `store.js` di ketiga file HTML. Tanpa itu HP bisa memakai file lama sampai 10 menit.
+Naikkan angka `?v=` pada `style.css` dan semua file `.js` di ketiga file HTML. Tanpa itu HP bisa memakai file lama sampai 10 menit.
 
 ## Saat acara
 
