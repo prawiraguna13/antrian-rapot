@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
@@ -88,8 +88,8 @@
     <div class="baris"><button id="yakinBatal">Batal</button><button id="yakinYa" class="bahaya"></button></div>
   </dialog>
 
-  <script src="config.js?v=2"></script>
-  <script src="store.js?v=2"></script>
+  <script src="config.js?v=3"></script>
+  <script src="store.js?v=3"></script>
   <script>
     let kelas = [], tiket = [], kode = localStorage.getItem("kelas-guru") || "", ubah = null;
     let stopKelas, stopTiket, stopKini, dokumen = null;
@@ -201,7 +201,7 @@
         ...[nomor(t.kode, t.num), t.siswa, t.pengambil, jam(t.createdAt), jam(t.doneAt)].map((x) => h("td", { textContent: x })))));
 
       const kurang = Object.entries(DENAH).flatMap(([ruang, isi]) =>
-        isi.filter((nama) => !kelas.some((x) => x.nama.toLowerCase() === nama.toLowerCase() && x.ruang === ruang)));
+        isi.filter((nama) => !kelas.some((x) => x.nama.toLowerCase() === nama.toLowerCase() && x.ruang === ruang && (x.wali || !WALI[nama]))));
       $("isiDenah").hidden = !kurang.length;
       $("isiDenah").textContent = `Isi dari denah (${kurang.length} kelas)`;
 
@@ -240,8 +240,8 @@
     }
     $("batalUbah").onclick = () => isiForm(null);
     $("isiDenah").onclick = () => aksi($("isiDenah"), async () => {
-      await store.isiDenah(kelas, DENAH);
-      toast("Kelas dan ruang sudah diisi sesuai denah.");
+      await store.isiDenah(kelas, DENAH, WALI);
+      toast("Ruang, kelas, dan wali kelas sudah diisi.");
     });
     $("formKelas").onsubmit = (e) => {
       e.preventDefault();

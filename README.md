@@ -23,7 +23,7 @@ Pakai project Firebase baru. Aturan di repo ini menggantikan semua aturan Firest
 4. **Authentication > Users**: tambahkan akun guru, lalu salin **User UID**-nya.
 5. **Firestore > Data**: buat koleksi `teachers`. Document ID diisi User UID tadi, dengan satu field `nama` (string). Akun tanpa dokumen ini tidak bisa membuka data antrian.
 6. **Project settings > Your apps**: tambah aplikasi web, lalu salin `firebaseConfig` ke `config.js`.
-7. Masuk di `guru.html`, lalu buka **Atur kelas > Isi dari denah**. Denahnya diambil dari `DENAH` di `config.js`.
+7. Masuk di `guru.html`, lalu buka **Atur kelas > Isi dari denah**. Isinya diambil dari `DENAH` dan `WALI` di `config.js`.
 
 Nilai `firebaseConfig` memang boleh publik. Yang melindungi data adalah `firestore.rules`, jadi jangan lewati langkah 2.
 

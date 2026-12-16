@@ -222,18 +222,20 @@ function buatStore(b) {
       b.commit([opsTambah(data), opsDaftar({ [data.kode]: rangkum({ ...data, buka: true }) })]),
     ubahKelas: (k, data) =>
       b.commit([ubahKelas(k, data), opsDaftar({ [k.kode]: rangkum({ ...k, ...data }) })]),
-    // Menambah kelas yang belum ada dan membetulkan ruang kelas yang sudah ada. Aman diulang.
-    isiDenah(kelas, denah) {
+    // Menambah kelas yang belum ada, membetulkan ruang, dan mengisi wali yang masih kosong.
+    // Wali yang sudah diubah guru tidak ditimpa. Aman diulang.
+    isiDenah(kelas, denah, wali) {
       const terpakai = new Set(kelas.map((k) => k.kode));
       const ops = [], daftar = {};
       for (const [ruang, namaKelas] of Object.entries(denah))
         for (const nama of namaKelas) {
           const ada = kelas.find((k) => k.nama.toLowerCase() === nama.toLowerCase());
-          if (ada && ada.ruang === ruang) continue;
+          const isi = { ruang, wali: ada?.wali || wali[nama] || "" };
+          if (ada && ada.ruang === ruang && ada.wali === isi.wali) continue;
           const kode = ada ? ada.kode : kodeBaru(terpakai);
           terpakai.add(kode);
-          ops.push(ada ? ubahKelas(ada, { ruang }) : opsTambah({ kode, nama, wali: "", ruang }));
-          daftar[kode] = rangkum(ada ? { ...ada, ruang } : { nama, wali: "", ruang, buka: true });
+          ops.push(ada ? ubahKelas(ada, isi) : opsTambah({ kode, nama, ...isi }));
+          daftar[kode] = rangkum(ada ? { ...ada, ...isi } : { nama, ...isi, buka: true });
         }
       return b.commit([...ops, opsDaftar(daftar)]);
     },
@@ -249,7 +251,7 @@ function buatStore(b) {
 }
 
 const store = buatStore(FIREBASE_CONFIG ? backendFirebase() : backendDemo());
-if (store.demo) store.getDoc("classes", "daftar").then((d) => d || store.isiDenah([], DENAH));
+if (store.demo) store.getDoc("classes", "daftar").then((d) => d || store.isiDenah([], DENAH, WALI));
 
 document.querySelectorAll("[data-sekolah]").forEach((el) => {
   el.textContent = SEKOLAH;

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
@@ -70,8 +70,8 @@
     </div>
   </main>
 
-  <script src="config.js?v=2"></script>
-  <script src="store.js?v=2"></script>
+  <script src="config.js?v=3"></script>
+  <script src="store.js?v=3"></script>
   <script>
     // ?kios=1: satu tablet dipakai bergantian, tiket hilang sendiri setelah 20 detik.
     const KIOS = new URLSearchParams(location.search).has("kios");
@@ -131,6 +131,7 @@
           return h("article", { className: "pantau" },
             h("div", {},
               h("h3", { textContent: k.nama }),
+              k.wali && h("p", { className: "redup", textContent: k.wali }),
               h("p", { className: "redup", textContent: k.panggil?.aktif ? "Sedang dilayani" : k.sampai ? "Terakhir dipanggil" : "Belum ada yang dipanggil" }),
               !k.buka && h("p", { className: "redup", textContent: "Pendaftaran ditutup" }),
               milik.length > 0 && h("p", { className: "milik", textContent: "Nomor Anda " + milik.map((t) => nomor(t.kode, t.num)).join(", ") })),
