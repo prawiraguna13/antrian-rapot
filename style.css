@@ -166,7 +166,7 @@ dialog::backdrop { background: rgb(6 12 32 / .6); }
 dialog .baris { margin-top: 16px; }
 dialog .baris:first-child { margin: 0; justify-content: space-between; }
 #isiDenah { width: 100%; margin-top: 16px; background: var(--aksen); color: var(--pada-aksen); }
-#yakinIsi { margin-top: 8px; }
+#yakinIsi, #hapus p { margin-top: 8px; }
 
 @media (max-width: 800px) {
   .layar main, .kerja { grid-template-columns: minmax(0, 1fr); }

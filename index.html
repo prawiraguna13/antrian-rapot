@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
@@ -68,9 +68,15 @@
     </div>
   </main>
 
-  <script src="config.js?v=8"></script>
-  <script src="store.js?v=8"></script>
-  <script src="suara.js?v=8"></script>
+  <dialog id="hapus">
+    <h2 id="hapusJudul"></h2>
+    <p>Nomor ini tetap ada di antrian dan tetap akan dipanggil, tetapi tidak bisa ditampilkan lagi di HP ini. Catat dulu nomornya.</p>
+    <div class="baris"><button type="button" id="hapusBatal">Batal</button><button type="button" id="hapusYa" class="bahaya">Hapus dari layar</button></div>
+  </dialog>
+
+  <script src="config.js?v=9"></script>
+  <script src="store.js?v=9"></script>
+  <script src="suara.js?v=9"></script>
   <script>
     // ?kios=1: satu tablet dipakai bergantian, tiket hilang sendiri setelah 20 detik.
     const KIOS = new URLSearchParams(location.search).has("kios");
@@ -241,8 +247,13 @@
     // Satu kartu tiket yang mengikuti status tiket dan nomor yang sedang dilayani di kelasnya.
     function pasangTiket(t) {
       const status = h("p", { className: "status" });
-      const tutup = h("button", { type: "button", className: "polos", textContent: "Hapus dari layar", hidden: true });
-      tutup.onclick = () => buang(t);
+      const tutup = h("button", { type: "button", className: "polos", textContent: "Hapus dari layar" });
+      tutup.onclick = () => {
+        if (["selesai", "hilang"].includes(kartu.dataset.status)) return buang(t);
+        $("hapusJudul").textContent = `Hapus nomor ${nomor(t.kode, t.num)} dari layar?`;
+        $("hapusYa").onclick = () => { buang(t); $("hapus").close(); };
+        $("hapus").showModal();
+      };
       const kartu = h("article", { className: "tiket", id: "t-" + t.id },
         h("div", { className: "nomor" }, h("span", { textContent: "Nomor Anda" }), h("strong", { textContent: nomor(t.kode, t.num) })),
         h("div", { className: "isi" },
@@ -256,7 +267,6 @@
         if (data === undefined || k === undefined) return;
         const s = data ? data.status : "hilang";
         kartu.dataset.status = s;
-        tutup.hidden = !["selesai", "hilang"].includes(s);
         const sisa = t.num - (k?.sampai || 0);
         status.textContent = {
           menunggu: !k?.sampai ? "Belum ada nomor yang dipanggil. Mohon tunggu."
@@ -306,6 +316,7 @@
       });
     };
 
+    $("hapusBatal").onclick = () => $("hapus").close();
     tiket.forEach(pasangTiket);
     aturForm();
     bukaMenu();
