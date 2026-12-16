@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poster QR Antrian Rapot</title>
+  <link rel="icon" href="logo.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap">
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background: #dce8fb; color: #0f1a33; font: 500 15pt/1.4 Barlow, system-ui, sans-serif; }
+    main { width: 210mm; height: 296mm; margin: 0 auto; padding: 16mm 18mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #fff; text-align: center; }
+    header { display: flex; align-items: center; gap: 6mm; text-align: left; }
+    header img { width: 24mm; height: 24mm; border-radius: 5mm; }
+    header p { font-size: 17pt; font-weight: 600; }
+    h1 { font-size: 34pt; line-height: 1.1; }
+    .qr { width: 112mm; border: 1.2mm solid #1b4fd1; border-radius: 8mm; overflow: hidden; }
+    .qr img { display: block; width: 100%; }
+    .ajakan { font-size: 23pt; font-weight: 700; line-height: 1.2; }
+    .alamat { margin-top: 2mm; color: #45506b; }
+    ol { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; list-style: none; text-align: left; counter-reset: n; }
+    li { counter-increment: n; padding-top: 3mm; border-top: .8mm solid #1b4fd1; line-height: 1.3; }
+    li::before { content: counter(n) ". "; font-weight: 700; }
+    .volume { width: 100%; display: flex; align-items: center; justify-content: center; gap: 5mm; padding: 5mm 4mm; border-radius: 5mm; background: #ffce2e; font-size: 18pt; white-space: nowrap; font-weight: 700; line-height: 1.2; text-align: left; }
+    .volume svg { flex: none; width: 13mm; height: 13mm; }
+    button { display: block; margin: 16px auto; padding: 12px 24px; border: 0; border-radius: 12px; background: #1b4fd1; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    @media print { button { display: none; } body { background: #fff; } }
+  </style>
+</head>
+<body>
+  <button type="button" onclick="print()">Cetak poster</button>
+  <main>
+    <header><img src="logo.jpg" alt="Logo SMKS Cyber Media"><div><p>SMKS Cyber Media</p><h1>Antrian ambil rapot</h1></div></header>
+    <div>
+      <p class="ajakan">Pindai untuk mengambil nomor antrian</p>
+      <p class="alamat">prawiraguna13.github.io/antrian-rapot</p>
+    </div>
+    <div class="qr"><img src="qr.svg" alt="Kode QR menuju halaman antrian rapot"></div>
+    <ol>
+      <li>Pindai kode QR dengan kamera HP.</li>
+      <li>Isi nama, lalu pilih ruang dan kelas siswa.</li>
+      <li>Ketuk <b>Nyalakan suara</b> dan tunggu nomor dipanggil.</li>
+    </ol>
+    <p class="volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18.300 6.500a8 8 0 0 1 0 11"/></svg>Nyalakan volume untuk mendengarkan panggilan</p>
+  </main>
+</body>
+</html>

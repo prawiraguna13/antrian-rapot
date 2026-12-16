@@ -7,6 +7,7 @@ Web antrian pengambilan rapot per kelas. HTML, CSS, dan JavaScript biasa, dengan
 | `index.html` | Orang tua mengisi nama, memilih ruang lalu kelas, dan mendapat nomor yang statusnya berubah langsung di HP |
 | `index.html#lihat` | Orang tua memilih ruang untuk melihat nomor yang sedang dilayani |
 | `index.html?kios` | Satu tablet dipakai bergantian: tiket hilang dari layar setelah 20 detik |
+| `poster.html` | Poster A4 berisi QR, siap cetak. QR saja ada di `qr.png` dan `qr.svg` |
 | `layar.html` | TV atau proyektor: nomor yang dipanggil, suara, dan status semua kelas |
 | `layar.html?ruang=Ruang 1` | Layar untuk satu ruang saja |
 | `guru.html` | Guru memanggil, melewati, menyelesaikan, mengatur kelas, dan mengunduh rekap |
