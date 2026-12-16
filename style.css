@@ -46,7 +46,8 @@ button:disabled { opacity: .5; cursor: wait; }
 button.utama { background: linear-gradient(var(--aksen-atas), var(--aksen)); border-color: transparent; border-radius: 16px; box-shadow: var(--bayang-tombol); color: var(--pada-aksen); min-height: 54px; font-size: 1.1rem; }
 button.utama:hover { background: var(--aksen-tua); border-color: transparent; }
 button.bahaya { color: var(--merah); }
-button.polos { border: 0; background: none; padding: 0; text-decoration: underline; }
+button.merah { background: linear-gradient(#cf3a31, #b3261e); border-color: transparent; color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / .28); }
+button.merah:hover { background: #981f18; border-color: transparent; }
 button.tema { display: inline-grid; place-items: center; flex: none; width: 44px; padding: 0; }
 :root[data-tema="terang"] .matahari, :root[data-tema="gelap"] .bulan { display: none; }
 input, select { width: 100%; min-height: 50px; padding: 8px 14px; border: 1px solid var(--garis-isian); border-radius: 12px; background-color: var(--isian); }
@@ -76,7 +77,7 @@ label { display: block; margin: 16px 0 6px; font-weight: 600; }
 .tiket strong { font-size: 1.9rem; line-height: 1.1; white-space: nowrap; }
 .tiket .isi { padding: 10px 14px; font-size: .95rem; min-width: 0; overflow-wrap: anywhere; }
 .tiket h2 { font-size: 1.05rem; }
-.tiket .polos { min-height: 36px; }
+.tiket .merah { margin-top: 8px; padding: 6px 14px; font-size: .95rem; }
 .tiket .status { margin-top: 4px; font-weight: 600; }
 .tiket[data-status="dipanggil"] { background: var(--kuning); color: var(--pada-kuning); }
 .tiket[data-status="dilewati"] .status { color: var(--merah); }
