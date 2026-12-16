@@ -1,5 +1,5 @@
-// Nama sekolah tampil di semua halaman. Boleh dikosongkan.
-const SEKOLAH = "";
+// Nama sekolah tampil di semua halaman. Logonya ada di logo.jpg.
+const SEKOLAH = "SMKS Cyber Media";
 
 // Dari Firebase Console > Project settings > Your apps. Boleh publik: data dilindungi firestore.rules.
 // Isi null untuk MODE DEMO: data hanya ada di browser ini.
