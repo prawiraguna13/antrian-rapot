@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#dce8fb">
+  <script>
+    // Dipasang sebelum halaman digambar supaya tidak berkedip saat dibuka.
+    document.documentElement.dataset.tema = localStorage.getItem("tema")
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "gelap" : "terang");
+  </script>
+  <title>Ambil Nomor Antrian Rapot</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+</head>
+<body class="daftar">
+  <p class="demo" data-demo hidden>Mode demo: data hanya tersimpan di browser ini. Isi config.js untuk memakai Firebase.</p>
+  <main>
+    <header class="judul">
+      <div><p data-sekolah hidden></p><h1>Antrian ambil rapot</h1></div>
+      <button type="button" class="tema" data-tema aria-label="Ganti mode terang atau gelap"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="matahari"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><path class="bulan" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+    </header>
+
+    <section id="tiketSaya" aria-live="polite"></section>
+
+    <form id="form" class="kotak">
+      <h2 id="judulForm">Ambil nomor antrian</h2>
+      <label for="pengambil">Nama lengkap orang tua / wali</label>
+      <input id="pengambil" required maxlength="80" autocomplete="name">
+      <label for="siswa">Nama lengkap siswa</label>
+      <input id="siswa" required maxlength="80" autocomplete="off">
+      <label for="kelas">Kelas siswa</label>
+      <select id="kelas" required><option value="">Memuat kelas…</option></select>
+      <p id="infoKelas" class="redup"></p>
+      <button class="utama" id="kirim">Ambil nomor</button>
+    </form>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="store.js"></script>
+  <script>
+    // ?kios=1: satu tablet dipakai bergantian, tiket hilang sendiri setelah 20 detik.
+    const KIOS = new URLSearchParams(location.search).has("kios");
+    const KUNCI_TIKET = "tiket-rapot";
+    let tiket = KIOS ? [] : JSON.parse(localStorage.getItem(KUNCI_TIKET) || "[]");
+    let kelas = [];
+    const berhenti = {};
+
+    const simpan = () => KIOS || localStorage.setItem(KUNCI_TIKET, JSON.stringify(tiket));
+
+    async function muatKelas() {
+      try {
+        kelas = (await store.getCol("classes")).filter((k) => k.buka).sort(urutKelas);
+      } catch (e) {
+        $("kelas").replaceChildren(h("option", { value: "", textContent: "Gagal memuat kelas" }));
+        return toast(pesanGalat(e), true);
+      }
+      $("kelas").replaceChildren(
+        h("option", { value: "", textContent: kelas.length ? "Pilih kelas" : "Belum ada antrian yang dibuka" }),
+        ...kelas.map((k) => h("option", { value: k.kode, textContent: k.nama }))
+      );
+    }
+
+    $("kelas").onchange = () => {
+      const k = kelas.find((x) => x.kode === $("kelas").value);
+      $("infoKelas").textContent = k ? [k.ruang, k.wali && `Wali kelas: ${k.wali}`].filter(Boolean).join(" · ") : "";
+    };
+
+    function buang(t) {
+      berhenti[t.id]?.();
+      delete berhenti[t.id];
+      $("t-" + t.id)?.remove();
+      tiket = tiket.filter((x) => x.id !== t.id);
+      simpan();
+      aturForm();
+    }
+
+    function aturForm() {
+      $("judulForm").textContent = tiket.length ? "Ambil nomor untuk anak lain" : "Ambil nomor antrian";
+    }
+
+    // Satu kartu tiket yang mengikuti status tiket dan nomor yang sedang dilayani di kelasnya.
+    function pasangTiket(t) {
+      const status = h("p", { className: "status" });
+      const tutup = h("button", { type: "button", className: "polos", textContent: "Hapus dari layar", hidden: true });
+      tutup.onclick = () => buang(t);
+      const kartu = h("article", { className: "tiket", id: "t-" + t.id },
+        h("div", { className: "nomor" }, h("span", { textContent: "Nomor Anda" }), h("strong", { textContent: nomor(t.kode, t.num) })),
+        h("div", { className: "isi" },
+          h("h2", { textContent: t.siswa }),
+          h("p", { textContent: [t.namaKelas, t.ruang].filter(Boolean).join(" · ") }),
+          status, tutup));
+      $("tiketSaya").append(kartu);
+
+      let data, k, sebelumnya;
+      const tampil = () => {
+        if (data === undefined || k === undefined) return;
+        const s = data ? data.status : "hilang";
+        kartu.dataset.status = s;
+        tutup.hidden = !["selesai", "hilang"].includes(s);
+        const sisa = t.num - (k?.sampai || 0);
+        status.textContent = {
+          menunggu: !k?.sampai ? "Belum ada nomor yang dipanggil. Mohon tunggu."
+            : sisa > 0 ? `Sekarang nomor ${nomor(t.kode, k.sampai)}. Sekitar ${sisa} nomor lagi.`
+            : "Sebentar lagi Anda dipanggil. Mohon tetap di dekat ruangan.",
+          dipanggil: `Giliran Anda. Silakan masuk${k?.ruang ? " ke " + k.ruang : ""}.`,
+          dilewati: "Nomor Anda terlewat. Temui wali kelas untuk dipanggil lagi.",
+          selesai: `Rapot sudah diambil pukul ${jam(data?.doneAt)}. Terima kasih.`,
+          hilang: "Nomor ini sudah tidak berlaku.",
+        }[s];
+        if (s === "dipanggil" && sebelumnya && sebelumnya !== s) navigator.vibrate?.([300, 150, 300]);
+        sebelumnya = s;
+      };
+      const galat = (e) => { status.textContent = pesanGalat(e); };
+      const a = store.watchDoc("tickets", t.id, (d) => { data = d; tampil(); }, galat);
+      const b = store.watchDoc("classes", t.kode, (d) => { k = d; tampil(); }, galat);
+      berhenti[t.id] = () => { a(); b(); };
+    }
+
+    $("form").onsubmit = (e) => {
+      e.preventDefault();
+      aksi($("kirim"), async () => {
+        const rapikan = (id) => $(id).value.trim().replace(/\s+/g, " ");
+        const siswa = rapikan("siswa"), pengambil = rapikan("pengambil"), k = kelas.find((x) => x.kode === $("kelas").value);
+        if (!siswa || !pengambil || !k) throw new Error("Lengkapi nama dan kelas dulu.");
+        const ganda = tiket.find((t) => t.kode === k.kode && t.siswa.toLowerCase() === siswa.toLowerCase()
+          && !["selesai", "hilang"].includes($("t-" + t.id)?.dataset.status));
+        if (ganda) throw new Error(`${siswa} sudah punya nomor ${nomor(ganda.kode, ganda.num)}.`);
+        const { id, num } = await store.ambil(k.kode, siswa, pengambil);
+        const t = { id, num, kode: k.kode, siswa, namaKelas: k.nama, ruang: k.ruang };
+        tiket.push(t);
+        simpan();
+        pasangTiket(t);
+        aturForm();
+        $("form").reset();
+        $("infoKelas").textContent = "";
+        $("t-" + id).scrollIntoView({ block: "center" });
+        toast(`Nomor ${nomor(k.kode, num)} berhasil diambil.`);
+        if (KIOS) setTimeout(() => buang(t), 20000);
+      });
+    };
+
+    tiket.forEach(pasangTiket);
+    aturForm();
+    muatKelas();
+  </script>
+</body>
+</html>

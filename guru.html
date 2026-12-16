@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#dce8fb">
+  <script>
+    // Dipasang sebelum halaman digambar supaya tidak berkedip saat dibuka.
+    document.documentElement.dataset.tema = localStorage.getItem("tema")
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "gelap" : "terang");
+  </script>
+  <title>Panel Guru Antrian Rapot</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+</head>
+<body class="guru">
+  <p class="demo" data-demo hidden>Mode demo: data hanya tersimpan di browser ini. Isi config.js untuk memakai Firebase.</p>
+  <main id="masuk" hidden>
+    <form id="formMasuk" class="kotak">
+      <div class="judul"><div><p data-sekolah hidden></p><h1>Masuk guru</h1></div><button type="button" class="tema" data-tema aria-label="Ganti mode terang atau gelap"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="matahari"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><path class="bulan" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button></div>
+      <div id="isianMasuk">
+        <label for="email">Email</label>
+        <input id="email" type="email" required autocomplete="username">
+        <label for="password">Password</label>
+        <input id="password" type="password" required autocomplete="current-password">
+      </div>
+      <button class="utama" id="tombolMasuk">Masuk</button>
+    </form>
+  </main>
+
+  <div id="panel" hidden>
+    <header class="bar">
+      <label for="pilihKelas">Kelas</label>
+      <select id="pilihKelas" aria-label="Kelas"></select>
+      <button id="buka"></button>
+      <span class="celah"></span>
+      <a href="layar.html" target="_blank">Layar panggilan</a>
+      <a href="index.html" target="_blank">Halaman daftar</a>
+      <button id="tombolAtur">Atur kelas</button>
+      <button type="button" class="tema" data-tema aria-label="Ganti mode terang atau gelap"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="matahari"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><path class="bulan" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <button id="keluar">Keluar</button>
+    </header>
+    <main class="kerja">
+      <section id="meja" class="meja" aria-live="polite"></section>
+      <section>
+        <h2 id="jTunggu"></h2>
+        <ul id="tunggu" class="daftarTiket"></ul>
+        <h2 id="jLewat" hidden></h2>
+        <ul id="lewat" class="daftarTiket"></ul>
+      </section>
+      <section class="lebar">
+        <div class="baris"><h2 id="jSelesai"></h2><button id="unduh">Unduh rekap (CSV)</button><button id="reset" class="bahaya">Reset antrian kelas</button></div>
+        <div class="gulir"><table>
+          <thead><tr><th>Nomor</th><th>Siswa</th><th>Diambil oleh</th><th>Daftar</th><th>Selesai</th></tr></thead>
+          <tbody id="selesai"></tbody>
+        </table></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="atur">
+    <div class="baris"><h2>Atur kelas</h2><button id="tutupAtur">Tutup</button></div>
+    <ul id="daftarKelas" class="daftarTiket"></ul>
+    <form id="formKelas">
+      <h3 id="judulKelas">Tambah kelas</h3>
+      <label for="kNama">Nama kelas</label>
+      <input id="kNama" required maxlength="50" placeholder="XI TJKT 1">
+      <label for="kWali">Wali kelas</label>
+      <input id="kWali" maxlength="80">
+      <label for="kRuang">Ruang</label>
+      <input id="kRuang" maxlength="50" placeholder="Ruang 12">
+      <div class="baris"><button class="utama" id="simpanKelas">Simpan kelas</button><button type="button" id="batalUbah" hidden>Batal ubah</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="yakin">
+    <h2 id="yakinJudul"></h2>
+    <p id="yakinIsi"></p>
+    <div class="baris"><button id="yakinBatal">Batal</button><button id="yakinYa" class="bahaya"></button></div>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="store.js"></script>
+  <script>
+    let kelas = [], tiket = [], kode = localStorage.getItem("kelas-guru") || "", ubah = null;
+    let stopKelas, stopTiket;
+    const kini = () => kelas.find((k) => k.kode === kode);
+    const galat = (e) => toast(pesanGalat(e), true);
+    const tombol = (teks, fn, cls = "") => {
+      const b = h("button", { type: "button", textContent: teks, className: cls });
+      b.onclick = () => aksi(b, fn);
+      return b;
+    };
+
+    function yakin(judul, isi, ya, fn) {
+      $("yakinJudul").textContent = judul;
+      $("yakinIsi").textContent = isi;
+      $("yakinYa").textContent = ya;
+      $("yakinYa").onclick = () => aksi($("yakinYa"), async () => { await fn(); $("yakin").close(); });
+      $("yakin").showModal();
+    }
+    $("yakinBatal").onclick = () => $("yakin").close();
+
+    // ---------- masuk ----------
+    if (store.demo) {
+      $("isianMasuk").remove();
+      $("tombolMasuk").textContent = "Masuk panel demo";
+    }
+    $("formMasuk").onsubmit = (e) => {
+      e.preventDefault();
+      aksi($("tombolMasuk"), () => store.masuk($("email")?.value.trim(), $("password")?.value));
+    };
+    $("keluar").onclick = () => store.keluar();
+    store.onAuth((user) => {
+      $("masuk").hidden = !!user;
+      $("panel").hidden = !user;
+      stopKelas?.();
+      stopTiket?.();
+      stopKelas = stopTiket = null;
+      kelas = [];
+      tiket = [];
+      if (user) {
+        $("password") && ($("password").value = "");
+        stopKelas = store.watchCol("classes", (d) => {
+          kelas = d.sort(urutKelas);
+          if (!kini()) gantiKelas(kelas[0]?.kode || "");
+          else if (!stopTiket) gantiKelas(kode);
+          gambar();
+        }, galat);
+      }
+    });
+
+    function gantiKelas(k) {
+      kode = k;
+      localStorage.setItem("kelas-guru", k);
+      stopTiket?.();
+      stopTiket = null;
+      tiket = [];
+      if (k) stopTiket = store.watchCol("tickets", (d) => { tiket = d.sort((a, b) => a.num - b.num); gambar(); }, galat, ["kode", k]);
+    }
+    $("pilihKelas").onchange = (e) => { gantiKelas(e.target.value); gambar(); };
+
+    // ---------- panel ----------
+    function gambar() {
+      const k = kini();
+      const per = (s) => tiket.filter((t) => t.status === s);
+      const tunggu = per("menunggu"), lewat = per("dilewati"), selesai = per("selesai").sort((a, b) => b.doneAt - a.doneAt);
+      const aktif = per("dipanggil")[0];
+      const berikut = tunggu[0];
+      const jumlahNama = {};
+      tiket.forEach((t) => { const n = t.siswa.toLowerCase(); jumlahNama[n] = (jumlahNama[n] || 0) + 1; });
+
+      $("pilihKelas").replaceChildren(...kelas.map((x) => h("option", { value: x.kode, textContent: x.nama })));
+      $("pilihKelas").value = kode;
+      $("buka").textContent = k?.buka ? "Tutup pendaftaran" : "Buka pendaftaran";
+      for (const id of ["buka", "unduh", "reset"]) $(id).hidden = !k;
+
+      if (!k) $("meja").replaceChildren(h("p", { textContent: "Belum ada kelas." }), tombol("Tambah kelas", () => $("atur").showModal(), "utama"));
+      else if (aktif) $("meja").replaceChildren(
+        h("p", { textContent: "Sedang dilayani" }),
+        h("strong", { textContent: nomor(aktif.kode, aktif.num) }),
+        h("h2", { textContent: aktif.siswa }),
+        h("p", { textContent: "Diambil oleh " + aktif.pengambil }),
+        tombol(berikut ? `Selesai, panggil ${nomor(berikut.kode, berikut.num)}` : "Selesai", () => store.tutup(k, aktif, "selesai", berikut), "utama"),
+        h("div", { className: "baris" },
+          berikut && tombol("Selesai saja", () => store.tutup(k, aktif, "selesai")),
+          tombol("Panggil ulang", () => store.panggilUlang(k)),
+          tombol("Tidak hadir, lewati", () => store.tutup(k, aktif, "dilewati", berikut))));
+      else $("meja").replaceChildren(
+        h("p", { textContent: berikut ? "Berikutnya" : "Belum ada yang menunggu" }),
+        h("strong", { textContent: berikut ? nomor(berikut.kode, berikut.num) : "–" }),
+        berikut ? h("h2", { textContent: berikut.siswa }) : "",
+        berikut ? tombol("Panggil", () => store.panggil(k, berikut), "utama") : "");
+
+      const baris = (t, ...t2) => h("li", {},
+        h("b", { className: "angka", textContent: nomor(t.kode, t.num) }),
+        h("div", {}, h("span", { textContent: t.siswa }), h("small", { textContent: `${t.pengambil}, daftar ${jam(t.createdAt)}` }),
+          jumlahNama[t.siswa.toLowerCase()] > 1 && h("small", { className: "ganda", textContent: "Nama ini terdaftar lebih dari sekali" })),
+        ...t2);
+      const hapus = (t) => tombol("Hapus", () => yakin(`Hapus nomor ${nomor(t.kode, t.num)}?`, `${t.siswa} harus mengambil nomor baru.`, "Hapus nomor", () => store.hapusTiket(t)));
+      $("jTunggu").textContent = `Menunggu (${tunggu.length})`;
+      $("tunggu").replaceChildren(...tunggu.map((t) => baris(t, !aktif && tombol("Panggil", () => store.panggil(k, t)), hapus(t))));
+      $("jLewat").hidden = !lewat.length;
+      $("jLewat").textContent = `Terlewat (${lewat.length})`;
+      $("lewat").replaceChildren(...lewat.map((t) => baris(t, tombol("Antrikan lagi", () => store.kembalikan(t)), hapus(t))));
+      $("jSelesai").textContent = `Rapot sudah diambil (${selesai.length})`;
+      $("selesai").replaceChildren(...selesai.map((t) => h("tr", {},
+        ...[nomor(t.kode, t.num), t.siswa, t.pengambil, jam(t.createdAt), jam(t.doneAt)].map((x) => h("td", { textContent: x })))));
+
+      $("daftarKelas").replaceChildren(...kelas.map((x) => h("li", {},
+        h("b", { className: "angka", textContent: x.kode }),
+        h("div", {}, h("span", { textContent: x.nama }), h("small", { textContent: [x.ruang, x.wali].filter(Boolean).join(", ") || "Ruang dan wali belum diisi" })),
+        tombol("Ubah", () => isiForm(x)),
+        tombol("Hapus", () => yakin(`Hapus kelas ${x.nama}?`, "Semua nomor dan rekap kelas ini ikut terhapus dan tidak bisa dikembalikan.", "Hapus kelas", async () => store.reset(x, await tiketKelas(x.kode), true))))));
+    }
+
+    // Ambil semua tiket satu kelas sekali saja, juga untuk kelas yang sedang tidak dibuka.
+    const tiketKelas = (k) => new Promise((ok, gagal) => {
+      let stop, sudah = false;
+      stop = store.watchCol("tickets", (d) => { sudah = true; stop?.(); ok(d); }, gagal, ["kode", k]);
+      if (sudah) stop();
+    });
+
+    $("buka").onclick = () => aksi($("buka"), () => store.ubahKelas(kini(), { buka: !kini().buka }));
+    $("reset").onclick = () => {
+      const k = kini();
+      yakin(`Reset antrian ${k.nama}?`, "Semua nomor dan rekap kelas ini dihapus permanen, lalu nomor mulai lagi dari 1. Unduh rekap dulu bila masih diperlukan.", "Reset antrian",
+        async () => store.reset(k, await tiketKelas(k.kode)));
+    };
+
+    // ---------- atur kelas ----------
+    $("tombolAtur").onclick = () => $("atur").showModal();
+    $("tutupAtur").onclick = () => $("atur").close();
+    function isiForm(k) {
+      ubah = k;
+      $("judulKelas").textContent = k ? "Ubah " + k.nama : "Tambah kelas";
+      $("batalUbah").hidden = !k;
+      $("kNama").value = k?.nama || "";
+      $("kWali").value = k?.wali || "";
+      $("kRuang").value = k?.ruang || "";
+      if (k) $("kNama").focus();
+    }
+    $("batalUbah").onclick = () => isiForm(null);
+    // A..Z lalu AA, AB, ... dan seterusnya: huruf pertama yang belum dipakai.
+    function kodeBaru() {
+      const huruf = (n) => (n < 26 ? "" : huruf(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
+      for (let i = 0; ; i++) if (!kelas.some((k) => k.kode === huruf(i))) return huruf(i);
+    }
+    $("formKelas").onsubmit = (e) => {
+      e.preventDefault();
+      aksi($("simpanKelas"), async () => {
+        const data = { nama: $("kNama").value.trim(), wali: $("kWali").value.trim(), ruang: $("kRuang").value.trim() };
+        if (!data.nama) throw new Error("Nama kelas belum diisi.");
+        if (kelas.some((k) => k.kode !== ubah?.kode && k.nama.toLowerCase() === data.nama.toLowerCase())) throw new Error(`Kelas ${data.nama} sudah ada.`);
+        ubah ? await store.ubahKelas(ubah, data) : await store.tambahKelas({ kode: kodeBaru(), ...data });
+        toast(`Kelas ${data.nama} disimpan.`);
+        isiForm(null);
+      });
+    };
+
+    // ---------- rekap ----------
+    $("unduh").onclick = () => {
+      // Petik di depan = + - @ mencegah nama dari publik dijalankan Excel sebagai rumus.
+      const sel = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+      const k = kini();
+      const isi = [["Nomor", "Siswa", "Kelas", "Diambil oleh", "Status", "Daftar", "Dipanggil", "Selesai"],
+        ...tiket.map((t) => [nomor(t.kode, t.num), t.siswa, k.nama, t.pengambil, t.status, jam(t.createdAt), jam(t.calledAt), jam(t.doneAt)])];
+      const url = URL.createObjectURL(new Blob(["\ufeff" + isi.map((r) => r.map(sel).join(";")).join("\r\n")], { type: "text/csv" }));
+      h("a", { href: url, download: `rekap-rapot-${k.nama.replace(/\W+/g, "-")}.csv` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#dce8fb">
+  <script>
+    // Dipasang sebelum halaman digambar supaya tidak berkedip saat dibuka.
+    document.documentElement.dataset.tema = localStorage.getItem("tema")
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "gelap" : "terang");
+  </script>
+  <title>Layar Panggilan Antrian Rapot</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+</head>
+<body class="layar">
+  <p class="demo" data-demo hidden>Mode demo: data hanya tersimpan di browser ini. Isi config.js untuk memakai Firebase.</p>
+  <main>
+    <section class="panggung" aria-live="assertive">
+      <header>
+        <div><p data-sekolah hidden></p><h1>Pengambilan rapot</h1></div>
+        <time id="jam"></time>
+        <button type="button" class="tema" data-tema aria-label="Ganti mode terang atau gelap"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="matahari"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><path class="bulan" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      </header>
+      <div id="utama" class="utama-kosong">
+        <p id="label">Menunggu panggilan</p>
+        <strong id="nomorBesar">–</strong>
+        <p id="nama"></p>
+        <p id="tujuan"></p>
+      </div>
+      <footer>
+        <button id="suara">Nyalakan suara</button>
+        <button id="penuh">Layar penuh</button>
+        <select id="saring" aria-label="Kelas yang ditampilkan"></select>
+      </footer>
+    </section>
+    <section class="papan">
+      <table>
+        <thead><tr><th>Kelas</th><th>Ruang</th><th>Dilayani</th><th>Diambil s/d</th></tr></thead>
+        <tbody id="baris"></tbody>
+      </table>
+      <p id="kosong" hidden>Belum ada kelas. Guru menambahkannya di halaman guru.</p>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="store.js"></script>
+  <script>
+    let kelas = [], counter = {}, suaraNyala = false, tampilSekarang = null, sibuk = false;
+    let pilih = new URLSearchParams(location.search).get("kelas") || "";
+    const terakhir = {};
+    const antre = [];
+    const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    function gambar() {
+      const lihat = kelas.filter((k) => !pilih || k.kode === pilih);
+      $("kosong").hidden = kelas.length > 0;
+      $("baris").replaceChildren(...lihat.map((k) =>
+        h("tr", { className: k.kode === tampilSekarang?.kode ? "nyala" : "" },
+          h("td", { textContent: k.nama }),
+          h("td", { textContent: k.ruang || "–" }),
+          h("td", { className: "angka", textContent: k.panggil?.aktif ? nomor(k.kode, k.panggil.num) : "–" }),
+          h("td", { className: "angka redup", textContent: counter[k.kode] ? nomor(k.kode, counter[k.kode]) : "–" }))));
+      $("saring").replaceChildren(
+        h("option", { value: "", textContent: "Semua kelas" }),
+        ...kelas.map((k) => h("option", { value: k.kode, textContent: k.nama })));
+      $("saring").value = pilih;
+    }
+
+    function panggung(p) {
+      tampilSekarang = p;
+      $("utama").className = p ? "" : "utama-kosong";
+      $("label").textContent = p ? "Nomor antrian" : "Menunggu panggilan";
+      $("nomorBesar").textContent = p ? nomor(p.kode, p.num) : "–";
+      $("nama").textContent = p ? p.siswa : "";
+      $("tujuan").textContent = p ? [p.namaKelas, p.ruang].filter(Boolean).join(" · ") : "";
+      gambar();
+    }
+
+    // Mesin suara membaca "XII" huruf per huruf, jadi angka Romawi kelas diucapkan sebagai kata.
+    const ROMAWI = { VII: "tujuh", VIII: "delapan", IX: "sembilan", X: "sepuluh", XI: "sebelas", XII: "dua belas" };
+    const ucapKelas = (n) => n.replace(/\b(VIII|VII|IX|XII|XI|X)\b/g, (m) => ROMAWI[m]);
+
+    let audio;
+    function denting() {
+      [[660, 0], [880, 0.28]].forEach(([f, t]) => {
+        const o = audio.createOscillator(), g = audio.createGain(), w = audio.currentTime + t;
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.25, w);
+        g.gain.exponentialRampToValueAtTime(0.001, w + 0.6);
+        o.connect(g).connect(audio.destination);
+        o.start(w);
+        o.stop(w + 0.6);
+      });
+    }
+
+    function ucapkan(teks) {
+      return new Promise((selesai) => {
+        const u = new SpeechSynthesisUtterance(teks);
+        u.lang = "id-ID";
+        u.rate = 0.9;
+        u.voice = speechSynthesis.getVoices().find((v) => /^id/i.test(v.lang)) || null;
+        u.onend = u.onerror = selesai;
+        setTimeout(selesai, 20000); // sebagian browser tidak pernah mengirim onend
+        speechSynthesis.speak(u);
+      });
+    }
+
+    // Beberapa guru bisa memanggil bersamaan: tampilkan dan ucapkan satu per satu.
+    async function jalankan() {
+      if (sibuk) return;
+      sibuk = true;
+      while (antre.length) {
+        const p = antre.shift();
+        panggung(p);
+        const minimal = tidur(5000);
+        if (suaraNyala) {
+          denting();
+          await tidur(900);
+          await ucapkan(`Nomor antrian ${p.kode}, ${p.num}. Orang tua dari ${p.siswa}, kelas ${ucapKelas(p.namaKelas)}. Silakan menuju ${p.ruang || "ruang kelas"}.`);
+        }
+        await minimal;
+      }
+      sibuk = false;
+      segarkan();
+    }
+
+    // Kembalikan panggung ke panggilan aktif terbaru.
+    function segarkan() {
+      if (sibuk) return;
+      const k = kelas.filter((x) => x.panggil?.aktif && (!pilih || x.kode === pilih)).sort((a, b) => b.panggil.at - a.panggil.at)[0];
+      panggung(k ? dataPanggil(k) : null);
+    }
+    const dataPanggil = (k) => ({ ...k.panggil, kode: k.kode, namaKelas: k.nama, ruang: k.ruang });
+
+    let pertama = true;
+    const galat = (e) => toast(pesanGalat(e), true);
+    store.watchCol("classes", (data) => {
+      kelas = data.sort(urutKelas);
+      for (const k of kelas) {
+        const at = k.panggil?.at || 0;
+        // Panggilan lama tidak diucapkan ulang saat layar baru dibuka.
+        if (!pertama && k.panggil?.aktif && at !== terakhir[k.kode] && (!pilih || k.kode === pilih)) antre.push(dataPanggil(k));
+        terakhir[k.kode] = at;
+      }
+      pertama = false;
+      gambar();
+      antre.length ? jalankan() : segarkan();
+    }, galat);
+    store.watchCol("counters", (data) => {
+      counter = Object.fromEntries(data.map((c) => [c.id, c.last]));
+      gambar();
+    }, galat);
+
+    $("saring").onchange = (e) => {
+      pilih = e.target.value;
+      history.replaceState(null, "", pilih ? "?kelas=" + encodeURIComponent(pilih) : location.pathname);
+      segarkan();
+      gambar();
+    };
+    $("suara").onclick = () => {
+      suaraNyala = !suaraNyala;
+      if (suaraNyala) {
+        audio ||= new AudioContext();
+        audio.resume();
+        denting();
+      } else speechSynthesis.cancel();
+      $("suara").textContent = suaraNyala ? "Matikan suara" : "Nyalakan suara";
+      document.body.classList.toggle("bersuara", suaraNyala);
+    };
+    $("penuh").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    const detak = () => { $("jam").textContent = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); };
+    detak();
+    setInterval(detak, 1000);
+  </script>
+</body>
+</html>

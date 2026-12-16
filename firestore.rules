@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Punya akun Firebase saja tidak cukup: uid harus ada di koleksi teachers,
+    // dan koleksi itu hanya bisa diisi lewat Firebase Console.
+    function guru() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+    function teks(v, maks) {
+      return v is string && v.size() >= 1 && v.size() <= maks;
+    }
+
+    match /teachers/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /classes/{kode} {
+      allow read: if true;
+      allow write: if guru();
+    }
+
+    // Nomor hanya boleh naik satu, bersamaan dengan pembuatan tiketnya.
+    match /counters/{kode} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['last', 'tiket'])
+        && request.resource.data.tiket is string
+        && request.resource.data.last == (resource == null ? 1 : resource.data.last + 1)
+        && !exists(/databases/$(database)/documents/tickets/$(request.resource.data.tiket))
+        && existsAfter(/databases/$(database)/documents/tickets/$(request.resource.data.tiket));
+      allow delete: if guru();
+    }
+
+    // Publik hanya bisa membuka tiket yang id acaknya ia punya, tidak bisa melihat daftar.
+    match /tickets/{id} {
+      allow get: if true;
+      allow list, update, delete: if guru();
+      allow create: if request.resource.data.keys().hasOnly(
+            ['kode', 'num', 'siswa', 'pengambil', 'status', 'createdAt', 'calledAt', 'doneAt'])
+        && teks(request.resource.data.kode, 3)
+        && teks(request.resource.data.siswa, 80)
+        && teks(request.resource.data.pengambil, 80)
+        && request.resource.data.status == 'menunggu'
+        && request.resource.data.createdAt is int
+        && request.resource.data.calledAt == null
+        && request.resource.data.doneAt == null
+        && get(/databases/$(database)/documents/classes/$(request.resource.data.kode)).data.buka == true
+        && getAfter(/databases/$(database)/documents/counters/$(request.resource.data.kode)).data.tiket == id
+        && getAfter(/databases/$(database)/documents/counters/$(request.resource.data.kode)).data.last == request.resource.data.num;
+    }
+  }
+}
